@@ -134,7 +134,7 @@ fn main() -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
     mac_open::install();
 
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("PlanCraft")
             .with_app_id("plancraft")
@@ -144,6 +144,21 @@ fn main() -> anyhow::Result<()> {
         wgpu_options: wgpu_options(),
         ..Default::default()
     };
+    // Request limits compatible with the active adapter so GPUs missing
+    // full WebGPU downlevel flags (e.g., Raspberry Pi V3D) can initialize.
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(create_new) = &mut options.wgpu_options.wgpu_setup {
+        create_new.device_descriptor = std::sync::Arc::new(|adapter| {
+            eframe::wgpu::DeviceDescriptor {
+                label: Some("eframe device"),
+                required_features: eframe::wgpu::Features::default(),
+                required_limits: eframe::wgpu::Limits::downlevel_defaults()
+                    .using_resolution(adapter.limits()),
+                memory_hints: Default::default(),
+                experimental_features: Default::default(),
+                trace: Default::default(),
+            }
+        });
+    }   
     // A missing display, graphics driver or system library shows up here, sometimes as a panic
     // inside the windowing library; either way, say plainly what is wrong.
     let started = plancraft_core::guard::catch("opening the window", || {
